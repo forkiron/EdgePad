@@ -296,6 +296,7 @@ final class MenuSectionView: NSView {
 final class TrackpadPreviewView: NSView {
 
     var edgeInset: CGFloat = 0.10 { didSet { needsDisplay = true } }
+    var preset: EdgeProfilePreset = .auto { didSet { needsDisplay = true } }
 
     override init(frame: NSRect) { super.init(frame: frame) }
     required init?(coder: NSCoder) { fatalError() }
@@ -320,21 +321,24 @@ final class TrackpadPreviewView: NSView {
         NSBezierPath(rect: NSRect(x: rect.minX, y: rect.minY + inH, width: inW, height: rect.height - 2 * inH)).fill()
         NSBezierPath(rect: NSRect(x: rect.maxX - inW, y: rect.minY + inH, width: inW, height: rect.height - 2 * inH)).fill()
 
-        let font = NSFont.systemFont(ofSize: 8, weight: .medium)
-        let color = NSColor.white.withAlphaComponent(0.4)
-        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+        let font = NSFont.systemFont(ofSize: 9, weight: .medium)
+        let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.secondaryLabelColor]
 
-        centered("scrub", in: NSRect(x: rect.minX, y: rect.maxY - inH, width: rect.width, height: inH), attrs: attrs)
-        centered("scroll", in: NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: inH), attrs: attrs)
-        if inW > 20 {
-            centered("vol", in: NSRect(x: rect.minX, y: rect.minY + inH, width: inW, height: rect.height - 2 * inH), attrs: attrs)
-            centered("brt", in: NSRect(x: rect.maxX - inW, y: rect.minY + inH, width: inW, height: rect.height - 2 * inH), attrs: attrs)
+        // Captions sit just inside the strips, which are too thin to hold text.
+        let gap: CGFloat = 4
+        let lineH = font.ascender - font.descender
+        func draw(_ text: String, y: CGFloat, x: (CGFloat) -> CGFloat) {
+            let width = (text as NSString).size(withAttributes: attrs).width
+            (text as NSString).draw(at: NSPoint(x: x(width), y: y), withAttributes: attrs)
         }
-    }
 
-    private func centered(_ text: String, in r: NSRect, attrs: [NSAttributedString.Key: Any]) {
-        let s = (text as NSString).size(withAttributes: attrs)
-        guard s.width < r.width, s.height < r.height else { return }
-        (text as NSString).draw(at: NSPoint(x: r.midX - s.width / 2, y: r.midY - s.height / 2), withAttributes: attrs)
+        draw("Track", y: rect.maxY - inH - gap / 2 - lineH) { rect.midX - $0 / 2 }
+        draw("Browser tabs", y: rect.minY + inH + gap / 2) { rect.midX - $0 / 2 }
+        draw("Volume", y: rect.midY - lineH / 2) { rect.maxX - inW - gap - $0 }
+        let left = preset.leftEdgeLabel
+        for (i, line) in left.enumerated() {
+            let y = rect.midY + (CGFloat(left.count) / 2 - CGFloat(i + 1)) * lineH
+            draw(line, y: y) { _ in rect.minX + inW + gap }
+        }
     }
 }

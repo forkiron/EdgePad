@@ -1,6 +1,6 @@
 // MediaController.swift
 //
-// Top-edge timeline scrubbing. Two modes, picked at drag-start by
+// Timeline scrubbing (not bound to an edge by default). Two modes, picked at drag-start by
 // AppDelegate based on which app is frontmost.
 //
 //   .mediaSession (default, universal)

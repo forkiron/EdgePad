@@ -42,12 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
     private var keyMonitor: Any?
     // Global click monitor — every left-click re-evaluates whether the
     // user clicked into a video element, so the next edge drag can flip
-    // top → mediaScrub on any site / app without per-bundle hardcoding.
+    // left → brightness on any site / app without per-bundle hardcoding.
     private var clickMonitor: Any?
 
     /// Bundle IDs of native music / podcast / TV apps that ignore arrow
     /// keys for seek but DO respond to MR.SendCommand SkipForward15 /
-    /// GoBack15. Top-edge scrub uses skip mode for these; everything else
+    /// GoBack15. Media scrub uses skip mode for these; everything else
     /// (browsers, IINA, VLC, QuickTime, mpv, generic HTML5 video) gets
     /// arrow keys, which give smooth velocity-amplified seek anywhere
     /// the focused player binds Left/Right=±N seconds. This routing
@@ -119,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
             NSLog("[APP] ✓ Accessibility permission GRANTED")
         } else {
             NSLog("[APP] ✗ Accessibility permission NOT granted")
-            NSLog("[APP]   Scroll and video-scrub events will be silently dropped by the OS.")
+            NSLog("[APP]   Scroll and tab-switch events will be silently dropped by the OS.")
             NSLog("[APP]   Grant at: System Settings → Privacy & Security → Accessibility")
             NSLog("[APP]   Then QUIT EdgePad and relaunch.")
         }
@@ -237,10 +237,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
                   value: brightness.sensitivity, width: w, indent: true) { [weak self] val in
             self?.brightness.sensitivity = val
         })
-        detailItems.append(makeSlider(menu, "Scrub", min: 0.02, max: 0.15,
-                  value: media.stepSize, width: w, indent: true) { [weak self] val in
-            self?.media.stepSize = val
-        })
         for item in detailItems { item.isHidden = !sensitivityExpanded }
 
         menu.addItem(.separator())
@@ -253,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
         let edgeSliderView = MenuEdgeSliderView(value: detector.edgeInset, menuWidth: w)
         let preview = TrackpadPreviewView(frame: NSRect(x: 0, y: 0, width: w, height: 110))
         preview.edgeInset = CGFloat(detector.edgeInset)
+        preview.preset = activePreset
         trackpadPreview = preview
 
         edgeSliderView.onValueChanged = { [weak self] pct in
@@ -295,6 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
                 self.activePreset = preset
                 self.activeProfile = preset.profile
                 self.refreshStatusIcon()
+                self.trackpadPreview?.preset = preset
                 // Update checkmarks without closing menu
                 for (p, v) in profileViews {
                     v.setActive(p == preset)

@@ -49,11 +49,8 @@ public struct EdgeProfile: Sendable, Equatable {
     }
 
     /// Default media-consumption profile. The app ships with this as the
-    /// active profile on first launch. Media takes priority on every
-    /// edge — zoomed pages (where horizontal scroll is technically
-    /// available) don't hijack the bottom edge, because the user is
-    /// watching, not panning. If you want scroll on a zoomed page,
-    /// pick the Reading profile.
+    /// fallback profile behind Auto. If you want the left edge to always
+    /// scroll, pick the Reading profile.
     ///
     /// - Top:    next / previous track
     /// - Left:   brightness
@@ -67,8 +64,8 @@ public struct EdgeProfile: Sendable, Equatable {
     )
 
     /// Accessibility-focused profile for reading zoomed content. The
-    /// left edge swaps from brightness to vertical scroll, giving zoomed PDFs / Safari /
-    /// macOS Accessibility Zoom a dedicated pan input.
+    /// left edge swaps from brightness to vertical scroll, giving zoomed
+    /// PDFs / Safari / macOS Accessibility Zoom a dedicated pan input.
     public static let reading = EdgeProfile(
         top: .trackSkip,
         bottom: .tabSwitch,
@@ -87,6 +84,16 @@ public enum EdgeProfilePreset: String, CaseIterable, Sendable {
         case .auto:    return .media  // fallback; auto uses ContextDetector
         case .media:   return .media
         case .reading: return .reading
+        }
+    }
+
+    /// Left-edge caption for the menu preview, one string per line. The
+    /// other three edges do the same thing in every mode.
+    public var leftEdgeLabel: [String] {
+        switch self {
+        case .auto:    return ["Brightness", "or scroll"]
+        case .media:   return ["Brightness"]
+        case .reading: return ["Scroll"]
         }
     }
 
