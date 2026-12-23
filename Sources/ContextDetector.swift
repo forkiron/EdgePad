@@ -131,6 +131,11 @@ final class ContextDetector: @unchecked Sendable {
         return false
     }
 
+    static func isBrowserFrontmost() -> Bool {
+        guard let bid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+        return browserApps.contains(bid)
+    }
+
     // MARK: - Edge action resolution
 
     func resolveAction(for edge: TrackpadEdge) -> EdgeAction {
@@ -138,20 +143,17 @@ final class ContextDetector: @unchecked Sendable {
         let action: EdgeAction
         switch edge {
         case .top:
-            // Scrub only makes sense when there's actually a video timeline.
-            action = media ? .mediaScrub : .disabled
-        case .left:
+            // Next / previous track, in any context: music often plays
+            // in the background while another app is frontmost.
+            action = .trackSkip
+        case .right:
             // Volume is universal — works in any context.
             action = .volume
         case .bottom:
-            // Media context takes priority: when the user is watching a
-            // video (even if the page is zoomed and could otherwise be
-            // panned horizontally), bottom edge does nothing. Outside
-            // media, intent horizontal scroll — ScrollDetector aborts at
-            // drag-start if the area under the cursor has no h-scroll.
-            action = media ? .disabled : .scrollHorizontal
-        case .right:
-            // On a video page, right is brightness (matches the Media
+            // Next / previous tab. AppDelegate drops it outside browsers.
+            action = .tabSwitch
+        case .left:
+            // On a video page, left is brightness (matches the Media
             // profile). Anywhere else, intent vertical scroll —
             // ScrollDetector validates at drag-start.
             action = media ? .brightness : .scrollVertical

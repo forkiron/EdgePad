@@ -42,12 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
     private var keyMonitor: Any?
     // Global click monitor — every left-click re-evaluates whether the
     // user clicked into a video element, so the next edge drag can flip
-    // top → mediaScrub on any site / app without per-bundle hardcoding.
+    // left → brightness on any site / app without per-bundle hardcoding.
     private var clickMonitor: Any?
 
     /// Bundle IDs of native music / podcast / TV apps that ignore arrow
     /// keys for seek but DO respond to MR.SendCommand SkipForward15 /
-    /// GoBack15. Top-edge scrub uses skip mode for these; everything else
+    /// GoBack15. Media scrub uses skip mode for these; everything else
     /// (browsers, IINA, VLC, QuickTime, mpv, generic HTML5 video) gets
     /// arrow keys, which give smooth velocity-amplified seek anywhere
     /// the focused player binds Left/Right=±N seconds. This routing
@@ -119,7 +119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
             NSLog("[APP] ✓ Accessibility permission GRANTED")
         } else {
             NSLog("[APP] ✗ Accessibility permission NOT granted")
-            NSLog("[APP]   Scroll and video-scrub events will be silently dropped by the OS.")
+            NSLog("[APP]   Scroll and tab-switch events will be silently dropped by the OS.")
             NSLog("[APP]   Grant at: System Settings → Privacy & Security → Accessibility")
             NSLog("[APP]   Then QUIT EdgePad and relaunch.")
         }
@@ -237,10 +237,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
                   value: brightness.sensitivity, width: w, indent: true) { [weak self] val in
             self?.brightness.sensitivity = val
         })
-        detailItems.append(makeSlider(menu, "Scrub", min: 0.02, max: 0.15,
-                  value: media.stepSize, width: w, indent: true) { [weak self] val in
-            self?.media.stepSize = val
-        })
         for item in detailItems { item.isHidden = !sensitivityExpanded }
 
         menu.addItem(.separator())
@@ -253,6 +249,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
         let edgeSliderView = MenuEdgeSliderView(value: detector.edgeInset, menuWidth: w)
         let preview = TrackpadPreviewView(frame: NSRect(x: 0, y: 0, width: w, height: 110))
         preview.edgeInset = CGFloat(detector.edgeInset)
+        preview.preset = activePreset
         trackpadPreview = preview
 
         edgeSliderView.onValueChanged = { [weak self] pct in
@@ -295,6 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
                 self.activePreset = preset
                 self.activeProfile = preset.profile
                 self.refreshStatusIcon()
+                self.trackpadPreview?.preset = preset
                 // Update checkmarks without closing menu
                 for (p, v) in profileViews {
                     v.setActive(p == preset)
@@ -402,6 +400,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
 
     // MARK: - EdgeDetectorDelegate
 
+    /// Edge travel (fraction of trackpad width) needed to change track or tab.
+    /// Large enough that a stray brush along the edge won't skip.
+    private static let stepTravel: Float = 0.15
+    private var stepFired = false
+
     func edgeDetector(_ detector: EdgeDetector, didBeginDragOn edge: TrackpadEdge, at position: Float) {
         var action: EdgeAction
         if activePreset == .auto {
@@ -417,7 +420,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
         // we find one, promote to mediaScrub and reuse the cached
         // Handle below so we don't re-query AX in the .mediaScrub arm.
         var foundSlider: AXScrubber.Handle?
-        if activePreset == .auto, edge == .top {
+        if activePreset == .auto, edge == .top, action == .disabled || action == .mediaScrub {
             foundSlider = AXScrubber.findSlider()
             if foundSlider != nil, action == .disabled {
                 NSLog("[APP] top edge: no audio context but slider under cursor — scrubbing anyway")
@@ -437,6 +440,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
                 NSLog("[APP] suppressed \(action.rawValue) — no \(axis) scroll capability under cursor")
                 action = .disabled
             }
+        }
+
+        // Ctrl+Tab means other things outside browsers, so don't send it there.
+        if action == .tabSwitch, !ContextDetector.isBrowserFrontmost() {
+            action = .disabled
         }
 
         activeDragAction = action
@@ -477,6 +485,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
             // overlay.showPulse(kind: .scrub, direction: 0)
         case .scrollHorizontal, .scrollVertical:
             scroll.beginGesture()
+        case .trackSkip, .tabSwitch:
+            stepFired = false
         case .disabled:
             break
         }
@@ -516,6 +526,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
             scroll.handleHorizontalEdgeDelta(event.delta)
         case .scrollVertical:
             scroll.handleVerticalEdgeDelta(event.delta)
+        case .trackSkip:
+            // One track per gesture: lift the finger to skip again.
+            if !stepFired, abs(event.delta) >= Self.stepTravel {
+                stepFired = true
+                let command: MediaRemoteCommand = event.delta > 0 ? .nextTrack : .previousTrack
+                let sent = MediaRemote.send(command)
+                NSLog("[APP] track skip \(command) sent=\(sent)")
+            }
+        case .tabSwitch:
+            // One tab per gesture, same as tracks.
+            if !stepFired, abs(event.delta) >= Self.stepTravel {
+                stepFired = true
+                postControlTab(backwards: event.delta < 0)
+            }
         case .disabled:
             break
         }
@@ -533,6 +557,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
         scroll.endGesture()
         activeDragAction = .disabled
         endCursorLock()
+    }
+
+    /// Ctrl+Tab / Ctrl+Shift+Tab. Control is pressed and released as its
+    /// own key so Firefox's recent-tabs switcher, if enabled, commits.
+    private func postControlTab(backwards: Bool) {
+        let kVK_Control: CGKeyCode = 0x3B, kVK_Tab: CGKeyCode = 0x30
+        let held: CGEventFlags = backwards ? [.maskControl, .maskShift] : .maskControl
+        let src = CGEventSource(stateID: .hidSystemState)
+        let steps: [(CGKeyCode, Bool, CGEventFlags)] = [
+            (kVK_Control, true, held), (kVK_Tab, true, held),
+            (kVK_Tab, false, held), (kVK_Control, false, []),
+        ]
+        for (key, down, flags) in steps {
+            let event = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: down)
+            event?.flags = flags
+            event?.post(tap: .cghidEventTap)
+        }
+        NSLog("[APP] tab switch \(backwards ? "previous" : "next")")
     }
 
     // MARK: - Cursor lock

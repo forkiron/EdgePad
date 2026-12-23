@@ -1,8 +1,8 @@
 // ScrollController.swift
 //
 // Posts scroll wheel events (pixel units) via CGEvent. Used for:
-//   - Bottom-edge horizontal scroll
-//   - Right-edge vertical scroll (Reading profile / Auto on non-media)
+//   - Horizontal scroll (not bound to an edge by default)
+//   - Left-edge vertical scroll (Reading profile / Auto on non-media)
 //
 // Three layers of feel-improvement on top of the bare CGEvent post:
 //

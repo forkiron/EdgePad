@@ -11,13 +11,13 @@
 <p align="center">
   <strong>Trackpad-edge controls for macOS.</strong>
   <br>
-  Scrub media, adjust volume and brightness, and pan scrollable content without leaving the trackpad.
+  Skip tracks, switch browser tabs, adjust volume and brightness, and scroll without leaving the trackpad.
 </p>
 
 
 ---
 
-EdgePad turns the edges of a Mac trackpad into lightweight system controls. Drag the top edge to scrub media, the left edge to adjust volume, the right edge to adjust brightness or scroll vertically, and the bottom edge to scroll horizontally when the active mode allows it.
+EdgePad turns the edges of a Mac trackpad into lightweight system controls. Drag along the top edge to change track, the bottom edge to switch browser tabs, the right edge to adjust volume, and the left edge to adjust brightness or scroll vertically, depending on the active mode.
 
 It is a native Swift menu-bar app. It reads raw trackpad contact data, classifies intentional edge drags, and sends the matching system action to macOS or the focused app.
 
@@ -25,22 +25,24 @@ It is a native Swift menu-bar app. It reads raw trackpad contact data, classifie
 
 | Edge | Auto mode | Media mode | Reading mode |
 | --- | --- | --- | --- |
-| Top | Media scrub when EdgePad detects media context | Media scrub | Media scrub |
-| Left | Volume | Volume | Volume |
-| Right | Brightness in media context, vertical scroll elsewhere | Brightness | Vertical scroll |
-| Bottom | Horizontal scroll outside media context | Disabled | Horizontal scroll |
+| Top | Next / previous track | Next / previous track | Next / previous track |
+| Left | Brightness in media context, vertical scroll elsewhere | Brightness | Vertical scroll |
+| Right | Volume | Volume | Volume |
+| Bottom | Next / previous browser tab | Next / previous browser tab | Next / previous browser tab |
 
-Auto mode is the default behavior in the current app. It uses the frontmost app, browser window title, recent clicks on video elements, CoreAudio activity, and accessibility information to decide whether an edge should act like a media control or a scroll control.
+On the top and bottom edges, drag right for next and left for previous. Each drag moves one track or one tab; lift your finger to go again.
+
+Auto mode is the default behavior in the current app. It uses the frontmost app, browser window title, recent clicks on video elements, CoreAudio activity, and accessibility information to decide whether the left edge should control brightness or scroll.
 
 ## Features
 
-- **Top-edge media scrubbing** - works wherever the focused player binds left/right arrow keys to small playhead seeks: (e.g. YouTube, Tubi, Discord). Players that don't bind arrow-key seek won't respond — EdgePad is sending arrow keypresses. For Apple Music / Podcasts / Apple TV / Spotify (which ignore arrow keys), it falls back to MediaRemote skip-15 commands; an accessibility slider drag is used on top if the page exposes one.
-- **Left-edge volume control** - reads and writes the default output device through CoreAudio.
-- **Right-edge brightness control** - uses macOS DisplayServices at runtime for built-in display brightness.
-- **Reading mode** - swaps the right edge from brightness to vertical scrolling and enables bottom-edge horizontal scrolling.
-- **Horizontal and vertical scrolling** - posts pixel-based scroll events with velocity amplification, sub-pixel accumulation, and momentum.
+- **Top-edge track skipping** - sends next / previous track through MediaRemote to whatever is currently playing. Apps and sites that ignore those commands won't respond.
+- **Bottom-edge tab switching** - sends Ctrl+Tab / Ctrl+Shift+Tab, only when Safari, Chrome, Firefox, Brave, Edge, or Opera is frontmost.
+- **Right-edge volume control** - reads and writes the default output device through CoreAudio.
+- **Left-edge brightness control** - uses macOS DisplayServices at runtime for built-in display brightness.
+- **Reading mode** - swaps the left edge from brightness to vertical scrolling.
+- **Vertical scrolling** - posts pixel-based scroll events with velocity amplification, sub-pixel accumulation, and momentum.
 - **Native macOS HUDs** - volume and brightness call the system OSD manager instead of drawing a clone.
-- **Scrub overlay** - media scrubbing gets a small click-through overlay for feedback.
 - **Typing and palm rejection** - suppresses new edge gestures shortly after typing and rejects obvious palm contacts.
 - **Adjustable sensitivity** - tune global sensitivity, individual action sensitivity, and edge-zone size from the menu-bar menu.
 - **No bundled network code** - the current source tree contains no telemetry, analytics, or updater network calls.
@@ -149,7 +151,7 @@ Optional: run `scripts/codesign/setup_local.sh` once on macOS to create a local 
 4. Adjust sensitivity or edge-zone size if the default 10% edge strip feels too narrow or too wide.
 5. Drag along a trackpad edge.
 
-Use **Media** when you want fixed media controls: top scrub, left volume, right brightness. Use **Reading** when you are working with zoomed pages, PDFs, wide documents, timelines, or canvases and want right-edge vertical scroll plus bottom-edge horizontal scroll. Use **Auto** when you want EdgePad to switch between those behaviors based on context.
+Use **Media** when you want the left edge to always control brightness. Use **Reading** when you are working with long pages, PDFs, or documents and want the left edge to always scroll vertically. Use **Auto** when you want EdgePad to switch between those behaviors based on context. The other three edges do the same thing in every mode.
 
 ## How It Works
 
@@ -160,7 +162,7 @@ EdgePad is organized around a small input pipeline:
 | `MultitouchCapture` | Loads `MultitouchSupport.framework`, enumerates real trackpad-sized devices, and streams contact samples. |
 | `EdgeDetector` | Classifies edge touches, waits for a dead zone, rejects likely palm/navigation gestures, and emits drag events. |
 | `ContextDetector` | Resolves Auto mode by inspecting the frontmost app, browser media hints, click targets, audio activity, and scrollability. |
-| `MediaController` | Scrubs with accessibility sliders, MediaRemote skip commands, or arrow-key events. |
+| `MediaController` | Timeline scrubbing, not bound to an edge by default. Uses accessibility sliders, MediaRemote skip commands, or arrow-key events. |
 | `VolumeController` | Reads and writes output volume through CoreAudio. |
 | `BrightnessController` | Reads and writes display brightness through DisplayServices. |
 | `ScrollController` | Posts horizontal or vertical pixel scroll events with momentum. |

@@ -1,17 +1,16 @@
 // AudioActivity.swift
 //
 // "Is something on this Mac making sound right now?" via CoreAudio.
-// Used by ContextDetector to flip top-edge to mediaScrub when the user
+// Used by ContextDetector to flip the left edge to brightness when the user
 // is in a browser with audio playing — covers sites like X, LinkedIn,
 // embedded video players, etc. that don't publish meaningful AX video
 // semantics for our click-based detection.
 //
 // CoreAudio is a coarse signal: it tells us "the default output device
 // is being driven by some process" without identifying the process or
-// telling us if there's a controllable timeline. Combined with the
+// telling us what is playing. Combined with the
 // frontmost-is-browser gate, that's good enough for the common case
-// (user clicks video → audio starts → top edge scrubs via arrow keys
-// because the video now has keyboard focus).
+// (user clicks video → audio starts → left edge controls brightness).
 
 import CoreAudio
 import Foundation
