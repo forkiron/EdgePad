@@ -16,11 +16,13 @@ public enum TrackpadEdge: String, Sendable, CaseIterable {
 }
 
 public enum EdgeAction: String, Sendable, CaseIterable {
-    case volume            // left edge in both profiles
-    case brightness        // right edge in Media
-    case mediaScrub        // top edge in both profiles
-    case scrollVertical    // right edge in Reading (replaces brightness)
-    case scrollHorizontal  // bottom edge in both profiles
+    case volume            // right edge in both profiles
+    case brightness        // left edge in Media
+    case mediaScrub        // not bound to an edge by default
+    case scrollVertical    // left edge in Reading (replaces brightness)
+    case scrollHorizontal  // not bound to an edge by default
+    case tabSwitch         // bottom edge, browsers only: right = next, left = previous
+    case trackSkip         // top edge: right = next, left = previous
     case disabled
 }
 
@@ -53,26 +55,25 @@ public struct EdgeProfile: Sendable, Equatable {
     /// watching, not panning. If you want scroll on a zoomed page,
     /// pick the Reading profile.
     ///
-    /// - Top:    media scrub
-    /// - Left:   volume
-    /// - Right:  brightness
-    /// - Bottom: disabled
+    /// - Top:    next / previous track
+    /// - Left:   brightness
+    /// - Right:  volume
+    /// - Bottom: next / previous browser tab
     public static let media = EdgeProfile(
-        top: .mediaScrub,
-        bottom: .disabled,
-        left: .volume,
-        right: .brightness
+        top: .trackSkip,
+        bottom: .tabSwitch,
+        left: .brightness,
+        right: .volume
     )
 
     /// Accessibility-focused profile for reading zoomed content. The
-    /// right edge swaps from brightness to vertical scroll — bottom
-    /// stays as horizontal scroll — giving zoomed PDFs / Safari /
+    /// left edge swaps from brightness to vertical scroll, giving zoomed PDFs / Safari /
     /// macOS Accessibility Zoom a dedicated pan input.
     public static let reading = EdgeProfile(
-        top: .mediaScrub,
-        bottom: .scrollHorizontal,
-        left: .volume,
-        right: .scrollVertical
+        top: .trackSkip,
+        bottom: .tabSwitch,
+        left: .scrollVertical,
+        right: .volume
     )
 }
 

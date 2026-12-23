@@ -402,6 +402,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
 
     // MARK: - EdgeDetectorDelegate
 
+    /// Edge travel (fraction of trackpad width) needed to change track or tab.
+    /// Large enough that a stray brush along the edge won't skip.
+    private static let stepTravel: Float = 0.15
+    private var stepFired = false
+
     func edgeDetector(_ detector: EdgeDetector, didBeginDragOn edge: TrackpadEdge, at position: Float) {
         var action: EdgeAction
         if activePreset == .auto {
@@ -417,7 +422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
         // we find one, promote to mediaScrub and reuse the cached
         // Handle below so we don't re-query AX in the .mediaScrub arm.
         var foundSlider: AXScrubber.Handle?
-        if activePreset == .auto, edge == .top {
+        if activePreset == .auto, edge == .top, action == .disabled || action == .mediaScrub {
             foundSlider = AXScrubber.findSlider()
             if foundSlider != nil, action == .disabled {
                 NSLog("[APP] top edge: no audio context but slider under cursor — scrubbing anyway")
@@ -437,6 +442,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
                 NSLog("[APP] suppressed \(action.rawValue) — no \(axis) scroll capability under cursor")
                 action = .disabled
             }
+        }
+
+        // Ctrl+Tab means other things outside browsers, so don't send it there.
+        if action == .tabSwitch, !ContextDetector.isBrowserFrontmost() {
+            action = .disabled
         }
 
         activeDragAction = action
@@ -477,6 +487,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
             // overlay.showPulse(kind: .scrub, direction: 0)
         case .scrollHorizontal, .scrollVertical:
             scroll.beginGesture()
+        case .trackSkip, .tabSwitch:
+            stepFired = false
         case .disabled:
             break
         }
@@ -516,6 +528,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
             scroll.handleHorizontalEdgeDelta(event.delta)
         case .scrollVertical:
             scroll.handleVerticalEdgeDelta(event.delta)
+        case .trackSkip:
+            // One track per gesture: lift the finger to skip again.
+            if !stepFired, abs(event.delta) >= Self.stepTravel {
+                stepFired = true
+                let command: MediaRemoteCommand = event.delta > 0 ? .nextTrack : .previousTrack
+                let sent = MediaRemote.send(command)
+                NSLog("[APP] track skip \(command) sent=\(sent)")
+            }
+        case .tabSwitch:
+            // One tab per gesture, same as tracks.
+            if !stepFired, abs(event.delta) >= Self.stepTravel {
+                stepFired = true
+                postControlTab(backwards: event.delta < 0)
+            }
         case .disabled:
             break
         }
@@ -533,6 +559,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, EdgeDetectorDelegate {
         scroll.endGesture()
         activeDragAction = .disabled
         endCursorLock()
+    }
+
+    /// Ctrl+Tab / Ctrl+Shift+Tab. Control is pressed and released as its
+    /// own key so Firefox's recent-tabs switcher, if enabled, commits.
+    private func postControlTab(backwards: Bool) {
+        let kVK_Control: CGKeyCode = 0x3B, kVK_Tab: CGKeyCode = 0x30
+        let held: CGEventFlags = backwards ? [.maskControl, .maskShift] : .maskControl
+        let src = CGEventSource(stateID: .hidSystemState)
+        let steps: [(CGKeyCode, Bool, CGEventFlags)] = [
+            (kVK_Control, true, held), (kVK_Tab, true, held),
+            (kVK_Tab, false, held), (kVK_Control, false, []),
+        ]
+        for (key, down, flags) in steps {
+            let event = CGEvent(keyboardEventSource: src, virtualKey: key, keyDown: down)
+            event?.flags = flags
+            event?.post(tap: .cghidEventTap)
+        }
+        NSLog("[APP] tab switch \(backwards ? "previous" : "next")")
     }
 
     // MARK: - Cursor lock
